@@ -24,6 +24,7 @@ const topicKeywords: Record<string, string[]> = {
     "chord progression",
     "intervals",
     "ear training",
+    "melody creation"
   ],
 
   "music-production": [
@@ -93,6 +94,11 @@ const topicKeywords: Record<string, string[]> = {
     "database architecture",
     "high availability",
   ],
+
+  "Songs": [
+    "song",
+
+  ]
 };
 
 export const topics = [
@@ -138,6 +144,12 @@ export const topics = [
     category: "Technology",
     enabled: true,
   },
+  {
+  id: "songs",
+  name: "Songs",
+  category: "Music",
+  enabled: true,
+},
 //   {
 //     id: "system-design",
 //     name: "System Design",
