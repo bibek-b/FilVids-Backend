@@ -96,7 +96,7 @@ const topicKeywords: Record<string, string[]> = {
     "high availability",
   ],
 
-  "Songs": ["song","songs"]
+    songs: ["song", "songs"],
 };
 
 export const topics = [
