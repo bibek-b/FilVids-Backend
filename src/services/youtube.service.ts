@@ -1,28 +1,44 @@
+
 import { env } from "../config/env";
-import { ITopic, SearchResponse, VideoResult, VideosResponse } from "../types/types";
+import {
+  ITopic,
+  SearchResponse,
+  VideoResult,
+  VideosResponse,
+} from "../types/types";
+
 import { parseDuration, formatDuration } from "../utils/duration";
 import getThumbnail from "../utils/youtube-service/getThumbnail";
 import getTopicKeywords from "../utils/youtube-service/getTopicKeywords";
 import isClearlyShort from "../utils/youtube-service/isClearlyShort";
 import isVideoRelevant from "../utils/youtube-service/isVideoRelevant";
 
+import { MAX_RETURNED_VIDEOS } from "../config/constants";
+
+// Reusable YouTube API request function.
 async function youtubeGet<T>(
   endpoint: string,
   params: Record<string, string>,
 ): Promise<T> {
-  const url = new URL(`https://www.googleapis.com/youtube/v3/${endpoint}`);
+  const url = new URL(
+    `https://www.googleapis.com/youtube/v3/${endpoint}`,
+  );
 
   for (const [key, value] of Object.entries(params)) {
     url.searchParams.set(key, value);
   }
 
-  // API key is added only on the server.
   url.searchParams.set("key", env.youtubeApiKey);
 
-  const response = await fetch(url);
+  let response: Response;
+
+  try {
+    response = await fetch(url);
+  } catch {
+    throw new Error("Unable to connect to YouTube API");
+  }
 
   if (!response.ok) {
-    // Do not log or expose the request URL because it contains the API key.
     throw new Error(
       `YouTube API request failed with status ${response.status}`,
     );
@@ -31,21 +47,54 @@ async function youtubeGet<T>(
   return response.json() as Promise<T>;
 }
 
-export async function findBestVideo(
+// Validate whether the search query belongs to the selected topic.
+export function isTopicQueryAllowed(
   topic: ITopic,
   query: string,
-): Promise<VideoResult | null> {
-  // First API call: find up to five relevant candidates.
-  const searchResult = await youtubeGet<SearchResponse>("search", {
-    part: "snippet",
-    type: "video",
-    q: `${topic.name} ${query}`,
-    order: "relevance",
-    maxResults: "5",
-    videoEmbeddable: "true",
-    videoDuration: "medium",
-    safeSearch: "strict",
+): boolean {
+  if (/\bmovies?\b/i.test(query)) {
+    return false;
+  }
+
+  const keywords = getTopicKeywords(topic);
+
+  const normalizedQuery = query.toLowerCase();
+
+  return keywords.some((keyword) => {
+    const normalizedKeyword = keyword.toLowerCase();
+
+    return (
+      normalizedQuery.includes(normalizedKeyword) ||
+      normalizedQuery.includes(`${normalizedKeyword}s`)
+    );
   });
+}
+
+// Search YouTube and return up to three eligible videos.
+export async function findBestVideos(
+  topic: ITopic,
+  query: string,
+): Promise<VideoResult[]> {
+
+  // Songs can be shorter than four minutes.
+  // Other topics use YouTube's medium-duration filter.
+  const videoDuration =
+    topic.id === "songs" ? "any" : "medium";
+
+  // First API call: fetch five candidates.
+  const searchResult = await youtubeGet<SearchResponse>(
+    "search",
+    {
+      part: "snippet",
+      type: "video",
+      q: `${topic.name} ${query}`,
+      order: "relevance",
+      maxResults: "5",
+      videoEmbeddable: "true",
+      videoDuration,
+      safeSearch: "strict",
+    },
+  );
 
   const candidateIds = [
     ...new Set(
@@ -56,22 +105,29 @@ export async function findBestVideo(
   ];
 
   if (candidateIds.length === 0) {
-    return null;
+    return [];
   }
 
-  // Second API call: retrieve full video metadata.
-  const videosResult = await youtubeGet<VideosResponse>("videos", {
-    part: "snippet,contentDetails,status",
-    id: candidateIds.join(","),
-  });
+  // Second API call: retrieve candidate metadata.
+  const videosResult = await youtubeGet<VideosResponse>(
+    "videos",
+    {
+      part: "snippet,contentDetails,status",
+      id: candidateIds.join(","),
+    },
+  );
 
   const videosById = new Map(
-    (videosResult.items || []).map((video) => [video.id, video]),
+    (videosResult.items || []).map((video) => [
+      video.id,
+      video,
+    ]),
   );
 
   const keywords = getTopicKeywords(topic);
+  const eligibleVideos: VideoResult[] = [];
 
-  // Preserve YouTube's original relevance ordering.
+  // Preserve YouTube's original relevance order.
   for (const videoId of candidateIds) {
     const video = videosById.get(videoId);
 
@@ -81,10 +137,10 @@ export async function findBestVideo(
     const channelTitle = video.snippet?.channelTitle;
     const isoDuration = video.contentDetails?.duration;
 
-    // Reject videos that cannot be embedded.
+    // Reject non-embeddable videos.
     if (video.status?.embeddable !== true) continue;
 
-    // Reject active streams and upcoming premieres.
+    // Reject live streams and upcoming premieres.
     if (
       video.snippet?.liveBroadcastContent === "live" ||
       video.snippet?.liveBroadcastContent === "upcoming"
@@ -92,31 +148,33 @@ export async function findBestVideo(
       continue;
     }
 
-    // Reject videos without valid duration metadata.
-    if (!isoDuration) continue;
+    if (!isoDuration || !title || !channelTitle) continue;
 
     const seconds = parseDuration(isoDuration);
 
     if (seconds === null) continue;
 
-    // Shorts can be up to 3 minutes.
+    // Reject videos up to three minutes to avoid Shorts.
     if (seconds <= 180) continue;
 
     if (isClearlyShort(video)) continue;
 
-    // Reject videos unrelated to the selected topic.
+    // Reject unrelated videos.
     if (!isVideoRelevant(video, keywords)) continue;
 
-    if (!title || !channelTitle) continue;
-
-    return {
+    eligibleVideos.push({
       videoId: video.id,
       title,
       channelTitle,
       thumbnailUrl: getThumbnail(video),
       duration: formatDuration(seconds),
-    };
+    });
+
+    // Stop once we have three eligible videos.
+    if (eligibleVideos.length >= MAX_RETURNED_VIDEOS) {
+      break;
+    }
   }
 
-  return null;
+  return eligibleVideos;
 }

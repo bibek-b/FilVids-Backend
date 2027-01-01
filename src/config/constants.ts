@@ -1,5 +1,6 @@
 
 export const DAILY_SEARCH_LIMIT = 3;
+export const MAX_RETURNED_VIDEOS = 3;
 
 
 export // Default keywords for our predefined topics.
@@ -95,10 +96,7 @@ const topicKeywords: Record<string, string[]> = {
     "high availability",
   ],
 
-  "Songs": [
-    "song",
-
-  ]
+  "Songs": ["song","songs"]
 };
 
 export const topics = [

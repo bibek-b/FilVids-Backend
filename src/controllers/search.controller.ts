@@ -6,8 +6,10 @@ import { UsageModel } from "../models/Usage";
 import { DAILY_SEARCH_LIMIT } from "../config/constants";
 import { getKathmanduDate } from "../utils/kathmanduDate";
 import { ApiError } from "../utils/apiError";
-import isTopicQueryAllowed from "../utils/youtube-service/isTopicQueryAllowed";
-import { findBestVideo } from "../services/youtube.service";
+import {
+  findBestVideos,
+  isTopicQueryAllowed,
+} from "../services/youtube.service";
 import { incrementUsage } from "../utils/search-controller/incrementUsage";
 
 // POST /api/search
@@ -72,14 +74,14 @@ export const searchVideo: RequestHandler = async (req, res, next) => {
       );
     }
 
-    // 5. Search YouTube and select the best eligible video.
-    const video = await findBestVideo(topic, validQuery);
+    // 5. Search YouTube and select the best eligible videos.
+    const videos = await findBestVideos(topic, validQuery);
 
-    if (!video) {
+    if (videos.length === 0) {
       throw new ApiError(
         404,
         "NO_ELIGIBLE_VIDEO",
-        "No eligible video was found for this search",
+        "No eligible videos were found for this search",
       );
     }
 
@@ -88,7 +90,7 @@ export const searchVideo: RequestHandler = async (req, res, next) => {
 
     // 7. Return the exact Flutter response structure.
     res.status(200).json({
-      video,
+      videos,
       usage: {
         used,
         limit: DAILY_SEARCH_LIMIT,
