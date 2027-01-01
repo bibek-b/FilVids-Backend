@@ -3,9 +3,10 @@ export const DAILY_SEARCH_LIMIT = 3;
 export const MAX_RETURNED_VIDEOS = 3;
 
 
-export // Default keywords for our predefined topics.
+ // Default keywords for our predefined topics.
 // Add more terms here as you discover useful search queries.
-const topicKeywords: Record<string, string[]> = {
+
+export const topicKeywords: Record<string, string[]> = {
   guitar: [
     "guitar",
     "fingerstyle",
@@ -25,7 +26,6 @@ const topicKeywords: Record<string, string[]> = {
     "chord progression",
     "intervals",
     "ear training",
-    "melody creation"
   ],
 
   "music-production": [
